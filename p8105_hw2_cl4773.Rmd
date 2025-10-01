@@ -104,7 +104,6 @@ mr_trash = read_excel(
   janitor::clean_names() |>
   # keep only dumpster-specific rows
   filter(!is.na(dumpster)) |>
-  select(-x15, -x16) |> 
   mutate(
     sports_balls = as.integer(round(sports_balls)),
     wheel = "Mr. Trash Wheel"
@@ -125,8 +124,15 @@ prof_trash = read_excel(
 
 prof_clean = prof_trash |> 
   janitor::clean_names() |> 
-  filter(!is.na(dumpster)) |>
-  mutate(wheel = "Professor Trash Wheel"
+  select(-contains("note"), 
+         -contains("figure"), 
+         -contains("source"), 
+         -contains("footer"), 
+         everything()) |> 
+  filter(!is.na(dumpster)) |> 
+  mutate(
+    across(any_of("sports_balls"), ~ as.integer(round(.x))),
+    wheel = "Professor Trash Wheel"
   ) |> 
   relocate(wheel)
 ```
@@ -144,8 +150,14 @@ raw_gwynn = read_excel(
 
 gwynn_clean = raw_gwynn |> 
   janitor::clean_names() |> 
+  select(-contains("note"), 
+         -contains("figure"), 
+         -contains("source"), 
+         -contains("footer"), 
+         everything()) |> 
   filter(!is.na(dumpster)) |> 
   mutate(
+    across(any_of("sports_balls"), ~ as.integer(round(.x))),
     wheel = "Gwynns Falls Trash Wheel"
   ) |> 
   relocate(wheel)
@@ -178,24 +190,56 @@ The Trash Wheel dataset combines information from Mr. Trash Wheel, Professor Tra
 Create a single, well-organized dataset with all the information contained in these data files. To that end: import, clean, tidy, and otherwise wrangle each of these datasets; check for completeness and correctness across datasets (e.g. by viewing individual datasets and monitoring warning messages); merge to create a single, final dataset; and organize this so that variables and observations are in meaningful orders.
 ```{r}
 zip_codes = read_csv("/Users/clementli/PS8105/p8105_hw2_cl4773/zillow_data/Zip Codes.csv",) |>
-  clean_names()
-
-zori_raw = read_csv("/Users/clementli/PS8105/p8105_hw2_cl4773/zillow_data/Zip_zori_uc_sfrcondomfr_sm_month_NYC.csv") |>
-  clean_names()
-```
-
-```{r}
+  janitor::clean_names() |>
+  distinct(zip_code, .keep_all = TRUE)
 
 ```
 
 ```{r}
+id_cols <- c(
+  "region_id", "size_rank", "zip_code", "region_type",
+  "state_name", "state", "city", "metro", "county_name"
+)
 
+zori_df <-
+  readr::read_csv("/Users/clementli/PS8105/p8105_hw2_cl4773/zillow_data/Zip_zori_uc_sfrcondomfr_sm_month_NYC.csv",
+                  show_col_types = FALSE) |>
+  clean_names() |>
+  rename(zip_code = region_name) |>
+  # pivot everything except the ID/meta columns
+  pivot_longer(
+    cols = -all_of(id_cols),
+    names_to  = "date_str",
+    values_to = "zori"
+  ) |>
+  
+  mutate(
+    date_str = sub("^x", "", date_str),       
+    date_str = gsub("_", "-", date_str),     
+    date     = as.Date(date_str, format = "%Y-%m-%d"),
+    year     = as.integer(format(date, "%Y")),
+    month    = factor(format(date, "%B"), levels = month.name, ordered = TRUE),
+    zori     = as.numeric(zori),              
+    size_rank = suppressWarnings(as.integer(size_rank))  
+  ) |>
+  
+  relocate(zip_code, year, month, date, zori, .before = 1) |>
+  arrange(zip_code, year, month)
 ```
+
 
 
 ```{r}
-
+final_merge = zori_cleaned |> 
+  left_join(zip_codes, by = "zip_code"
+            ) |> 
+  relocate(zip_code, year, month, date, zori, .before = 1) |> 
+  arrange(year, month, zip_code)
 ```
+
+
+
+
 
 
 
